@@ -14,7 +14,7 @@ A [SourceMod](https://www.sourcemod.net/) plugin for Team Fortress 2 that lets p
 - **Admin force option.** Admins with the `ADMFLAG_VOTE` flag can force a scramble vote immediately.
 - **Cooldown protection.** Prevents repeated scramble votes from being started back to back.
 - **Map-limit compensation.** Subtracts rounds/minutes elapsed since the last scramble from `mp_maxrounds`, `mp_winlimit`, and `mp_timelimit` so the map doesn't get extended by the reshuffle.
-- **Optional balanced scrambles.** If [gbans](https://github.com/uncletopia/gbans) is available, its balanced scramble is used instead of the built-in `mp_scrambleteams`. Falls back gracefully to the standard scramble when gbans is missing or the scramble fails.
+- **Optional balanced scrambles.** If [gbans](https://github.com/uncletopia/gbans) is available, its balanced scramble is used instead of the built-in `mp_scrambleteams`. Any gbans failure falls back to `mp_scrambleteams`: gbans missing or unloaded, a failure result, a result that moved nobody, or no callback at all within `votescramble_gbans_timeout` seconds.
 
 ## Requirements
 
@@ -64,6 +64,7 @@ Players can also type `votescramble`, `vscramble`, `scramble`, or `scrimblo` in 
 | `votescramble_minimum` | `3` | Minimum number of votes needed to trigger the menu vote, regardless of percentage. |
 | `votescramble_skip_second_vote` | `0` | When `1`, skip the menu vote and scramble as soon as the chat vote succeeds. |
 | `votescramble_use_gbans` | `1` | When gbans is compiled in and loaded, use its balanced scramble instead of `mp_scrambleteams`. |
+| `votescramble_gbans_timeout` | `10.0` | Seconds to wait for gbans to report a scramble result before falling back to `mp_scrambleteams`. Range: 1.0–60.0. |
 
 ## How it works
 
@@ -72,6 +73,18 @@ Players can also type `votescramble`, `vscramble`, `scramble`, or `scrimblo` in 
 3. When enough chat votes are in, a cooldown begins and a NativeVotes menu ("Scramble teams?") is shown to everyone, unless `votescramble_skip_second_vote` is enabled.
 4. If at least `votescramble_menu_percentage` of the menu votes are "Yes", the teams are scrambled.
 5. After the scramble, the plugin subtracts the rounds/minutes played since the last scramble from the active map limits (`mp_maxrounds`, `mp_winlimit`, `mp_timelimit`) to avoid extending the map. It applies the scramble on the next round start (or handles the gbans case, which scrambles immediately).
+
+### gbans fallback
+
+When `votescramble_use_gbans` is `1` the plugin asks gbans for a balanced scramble, and runs the built-in `mp_scrambleteams` instead whenever gbans cannot deliver one:
+
+- the `GB_ScrambleTeams` native is unavailable (gbans not installed, not loaded, or unloaded mid-map — it is re-checked at scramble time);
+- no players in game for gbans to balance;
+- gbans reports a failure result (the error text is logged and shown to players);
+- gbans reports success but did not move any player;
+- gbans never calls back within `votescramble_gbans_timeout` seconds.
+
+If a late gbans result arrives after the fallback already ran, it is ignored so the teams are not scrambled twice.
 
 If another vote is already in progress, the plugin waits and retries after 10 seconds.
 
